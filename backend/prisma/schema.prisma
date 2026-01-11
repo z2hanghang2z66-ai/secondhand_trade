@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  username           String    @unique(map: "username") @db.VarChar(50)
+  email              String?   @unique(map: "email") @db.VarChar(100)
+  phone              String?   @unique(map: "phone") @db.VarChar(20)
+  passwordHash       String    @map("password_hash") @db.VarChar(255)
+  avatar             String?   @db.VarChar(255)
+  nickname           String?   @db.VarChar(50)
+  bio                String?   @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at")
+  chatsAsUser1       Chat[]    @relation("User1Chats")
+  chatsAsUser2       Chat[]    @relation("User2Chats")
+  messagesAsSender   Message[] @relation("SenderMessages")
+  messagesAsReceiver Message[] @relation("ReceiverMessages")
+  ordersAsBuyer      Order[]   @relation("BuyerOrders")
+  ordersAsSeller     Order[]   @relation("SellerOrders")
+  productsAsSeller   Product[] @relation("SellerProducts")
+
+  @@index([email], map: "idx_email")
+  @@index([phone], map: "idx_phone")
+  @@map("users")
+}
+
+model Category {
+  id        Int        @id @default(autoincrement()) @db.UnsignedInt
+  name      String     @db.VarChar(50)
+  icon      String?    @db.VarChar(100)
+  parentId  Int?       @map("parent_id") @db.UnsignedInt
+  sortOrder Int?       @default(0) @map("sort_order")
+  createdAt DateTime   @default(now()) @map("created_at")
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onUpdate: NoAction, map: "categories_ibfk_1")
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+
+  @@index([parentId], map: "idx_parent_id")
+  @@map("categories")
+}
+
+model Product {
+  id            BigInt           @id @default(autoincrement()) @db.UnsignedBigInt
+  sellerId      BigInt           @map("seller_id") @db.UnsignedBigInt
+  categoryId    Int              @map("category_id") @db.UnsignedInt
+  title         String           @db.VarChar(200)
+  description   String?          @db.Text
+  price         Decimal          @db.Decimal(10, 2)
+  originalPrice Decimal?         @map("original_price") @db.Decimal(10, 2)
+  condition     ProductCondition @default(good)
+  images        Json
+  status        ProductStatus    @default(active)
+  viewCount     Int?             @default(0) @map("view_count") @db.UnsignedInt
+  likeCount     Int?             @default(0) @map("like_count") @db.UnsignedInt
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at")
+  chats         Chat[]
+  orderItems    OrderItem[]
+  seller        User             @relation("SellerProducts", fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "products_ibfk_1")
+  category      Category         @relation(fields: [categoryId], references: [id], onUpdate: NoAction, map: "products_ibfk_2")
+
+  @@index([categoryId], map: "idx_category_id")
+  @@index([createdAt], map: "idx_created_at")
+  @@index([sellerId], map: "idx_seller_id")
+  @@index([status], map: "idx_status")
+  @@index([title, description], map: "idx_title_description")
+  @@map("products")
+}
+
+model Order {
+  id              BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  orderNo         String      @unique(map: "order_no") @map("order_no") @db.VarChar(50)
+  buyerId         BigInt      @map("buyer_id") @db.UnsignedBigInt
+  sellerId        BigInt      @map("seller_id") @db.UnsignedBigInt
+  totalAmount     Decimal     @map("total_amount") @db.Decimal(10, 2)
+  status          OrderStatus @default(pending_payment)
+  shippingAddress String      @map("shipping_address") @db.Text
+  shippingName    String      @map("shipping_name") @db.VarChar(50)
+  shippingPhone   String      @map("shipping_phone") @db.VarChar(20)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at")
+  paidAt          DateTime?   @map("paid_at")
+  shippedAt       DateTime?   @map("shipped_at")
+  completedAt     DateTime?   @map("completed_at")
+  logistics       Logistic[]
+  items           OrderItem[]
+  buyer           User        @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "orders_ibfk_1")
+  seller          User        @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "orders_ibfk_2")
+  payments        Payment[]
+
+  @@index([buyerId], map: "idx_buyer_id")
+  @@index([orderNo], map: "idx_order_no")
+  @@index([sellerId], map: "idx_seller_id")
+  @@index([status], map: "idx_status")
+  @@map("orders")
+}
+
+model OrderItem {
+  id           BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  orderId      BigInt   @map("order_id") @db.UnsignedBigInt
+  productId    BigInt   @map("product_id") @db.UnsignedBigInt
+  productTitle String   @map("product_title") @db.VarChar(200)
+  productImage String   @map("product_image") @db.VarChar(255)
+  productPrice Decimal  @map("product_price") @db.Decimal(10, 2)
+  quantity     Int      @default(1) @db.UnsignedInt
+  createdAt    DateTime @default(now()) @map("created_at")
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "order_items_ibfk_1")
+  product      Product  @relation(fields: [productId], references: [id], onUpdate: NoAction, map: "order_items_ibfk_2")
+
+  @@index([orderId], map: "idx_order_id")
+  @@index([productId], map: "idx_product_id")
+  @@map("order_items")
+}
+
+model Payment {
+  id            BigInt        @id @default(autoincrement()) @db.UnsignedBigInt
+  orderId       BigInt        @map("order_id") @db.UnsignedBigInt
+  paymentNo     String        @unique(map: "payment_no") @map("payment_no") @db.VarChar(50)
+  paymentMethod PaymentMethod @map("payment_method")
+  amount        Decimal       @db.Decimal(10, 2)
+  status        PaymentStatus @default(pending)
+  transactionId String?       @map("transaction_id") @db.VarChar(100)
+  paidAt        DateTime?     @map("paid_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at")
+  order         Order         @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "payments_ibfk_1")
+
+  @@index([orderId], map: "idx_order_id")
+  @@index([paymentNo], map: "idx_payment_no")
+  @@index([status], map: "idx_status")
+  @@map("payments")
+}
+
+model Logistic {
+  id                BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  orderId           BigInt         @map("order_id") @db.UnsignedBigInt
+  trackingNo        String         @map("tracking_no") @db.VarChar(50)
+  carrier           String         @db.VarChar(50)
+  status            LogisticStatus @default(pending)
+  currentLocation   String?        @map("current_location") @db.VarChar(200)
+  statusDescription String?        @map("status_description") @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at")
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "logistics_ibfk_1")
+
+  @@index([orderId], map: "idx_order_id")
+  @@index([trackingNo], map: "idx_tracking_no")
+  @@map("logistics")
+}
+
+model Chat {
+  id               BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  user1Id          BigInt    @map("user1_id") @db.UnsignedBigInt
+  user2Id          BigInt    @map("user2_id") @db.UnsignedBigInt
+  productId        BigInt?   @map("product_id") @db.UnsignedBigInt
+  lastMessage      String?   @map("last_message") @db.Text
+  lastMessageAt    DateTime? @map("last_message_at")
+  user1UnreadCount Int?      @default(0) @map("user1_unread_count") @db.UnsignedInt
+  user2UnreadCount Int?      @default(0) @map("user2_unread_count") @db.UnsignedInt
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+  user1            User      @relation("User1Chats", fields: [user1Id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "chats_ibfk_1")
+  user2            User      @relation("User2Chats", fields: [user2Id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "chats_ibfk_2")
+  product          Product?  @relation(fields: [productId], references: [id], onUpdate: NoAction, map: "chats_ibfk_3")
+  messages         Message[]
+
+  @@unique([user1Id, user2Id, productId], name: "uk_user_pair", map: "uk_user_pair")
+  @@index([productId], map: "idx_product_id")
+  @@index([user1Id], map: "idx_user1_id")
+  @@index([user2Id], map: "idx_user2_id")
+  @@map("chats")
+}
+
+model Message {
+  id          BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  chatId      BigInt      @map("chat_id") @db.UnsignedBigInt
+  senderId    BigInt      @map("sender_id") @db.UnsignedBigInt
+  receiverId  BigInt      @map("receiver_id") @db.UnsignedBigInt
+  content     String      @db.Text
+  messageType MessageType @default(text) @map("message_type")
+  isRead      Boolean     @default(false) @map("is_read")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  chat        Chat        @relation(fields: [chatId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_ibfk_1")
+  sender      User        @relation("SenderMessages", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_ibfk_2")
+  receiver    User        @relation("ReceiverMessages", fields: [receiverId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_ibfk_3")
+
+  @@index([chatId], map: "idx_chat_id")
+  @@index([createdAt], map: "idx_created_at")
+  @@index([receiverId], map: "idx_receiver_id")
+  @@index([senderId], map: "idx_sender_id")
+  @@map("messages")
+}
+
+enum ProductCondition {
+  new
+  like_new
+  good
+  fair
+  poor
+}
+
+enum ProductStatus {
+  draft
+  active
+  sold
+  offline
+}
+
+enum OrderStatus {
+  pending_payment
+  pending_shipment
+  pending_receipt
+  completed
+  cancelled
+}
+
+enum PaymentMethod {
+  wechat
+  alipay
+}
+
+enum PaymentStatus {
+  pending
+  success
+  failed
+  refunded
+}
+
+enum LogisticStatus {
+  pending
+  collected
+  in_transit
+  out_for_delivery
+  delivered
+}
+
+enum MessageType {
+  text
+  image
+  system
+}
